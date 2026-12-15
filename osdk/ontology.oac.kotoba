@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-2652
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.watchclockplantoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-2652")
+  (:iri-base "https://itonami.cloud/ns/watch-clock-plant-operations#")
+
+  (class :watch-clock-plant-operations/ProductionBatch
+    (:extends [:kotoba/Resource])
+    (:implements [:watch-clock-plant-operations/DomainGovernedArtifact])
+    (:primary-key :watch-clock-plant-operations/entityId)
+    (:required [:watch-clock-plant-operations/entityId :watch-clock-plant-operations/productType :watch-clock-plant-operations/quantity :watch-clock-plant-operations/accuracyTestResult :watch-clock-plant-operations/defectRate :watch-clock-plant-operations/batchTimestamp])
+    (:invariant "A ProductionBatch must have a non-null productType and a defectRate between 0.0 and 1.0 before it can be linked to a ShipmentRecord.")
+    (:meaning "governor-enforced production batch lifecycle"))
+
+  (class :watch-clock-plant-operations/MaintenanceSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:watch-clock-plant-operations/DomainGovernedArtifact])
+    (:primary-key :watch-clock-plant-operations/entityId)
+    (:required [:watch-clock-plant-operations/entityId :watch-clock-plant-operations/equipmentCategory :watch-clock-plant-operations/scheduledDate :watch-clock-plant-operations/completed :watch-clock-plant-operations/technicianId])
+    (:invariant "A MaintenanceSchedule must reference exactly one PlantEquipment and its scheduledDate must be in the future at creation time.")
+    (:meaning "governor-enforced maintenance scheduling"))
+
+  (class :watch-clock-plant-operations/SafetyConcern
+    (:extends [:kotoba/Resource])
+    (:implements [:watch-clock-plant-operations/DomainGovernedArtifact])
+    (:primary-key :watch-clock-plant-operations/entityId)
+    (:required [:watch-clock-plant-operations/entityId :watch-clock-plant-operations/concernType :watch-clock-plant-operations/severity :watch-clock-plant-operations/flaggedAt :watch-clock-plant-operations/resolved])
+    (:invariant "A SafetyConcern cannot be resolved until its severity is recorded and its flaggedAt timestamp is set.")
+    (:meaning "governor-enforced safety concern tracking"))
+
+  (class :watch-clock-plant-operations/ShipmentRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:watch-clock-plant-operations/DomainGovernedArtifact])
+    (:primary-key :watch-clock-plant-operations/entityId)
+    (:required [:watch-clock-plant-operations/entityId :watch-clock-plant-operations/destination :watch-clock-plant-operations/shippedAt :watch-clock-plant-operations/unitCount :watch-clock-plant-operations/carrier])
+    (:invariant "An AuditLedgerEntry is immutable once created; no property may be modified after the occurredAt timestamp is set.")
+    (:meaning "append-only audit trail integrity"))
+
+  (class :watch-clock-plant-operations/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:watch-clock-plant-operations/DomainGovernedArtifact])
+    (:primary-key :watch-clock-plant-operations/entityId)
+    (:required [:watch-clock-plant-operations/entityId :watch-clock-plant-operations/operationType :watch-clock-plant-operations/operatorId :watch-clock-plant-operations/occurredAt :watch-clock-plant-operations/immutable])
+    (:invariant "A PlantEquipment must have a non-null equipmentCategory and cannot be marked operational until lastMaintenanceDate is set.")
+    (:meaning "governor-enforced equipment lifecycle"))
+
+  (class :watch-clock-plant-operations/PlantEquipment
+    (:extends [:kotoba/Resource])
+    (:implements [:watch-clock-plant-operations/DomainGovernedArtifact])
+    (:primary-key :watch-clock-plant-operations/entityId)
+    (:required [:watch-clock-plant-operations/entityId :watch-clock-plant-operations/equipmentName :watch-clock-plant-operations/equipmentCategory :watch-clock-plant-operations/lastMaintenanceDate :watch-clock-plant-operations/operational])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A piece of equipment on the watch and clock manufacturing plant used in movement-assembly, casing, regulation, or testing."))
+
+  (relation :watch-clock-plant-operations/batchContainsUnits
+    (:from :watch-clock-plant-operations/ProductionBatch)
+    (:to :watch-clock-plant-operations/ShipmentRecord)
+    (:foreign-key :watch-clock-plant-operations/entityId))
+
+  (relation :watch-clock-plant-operations/equipmentRequiresMaintenance
+    (:from :watch-clock-plant-operations/PlantEquipment)
+    (:to :watch-clock-plant-operations/MaintenanceSchedule)
+    (:foreign-key :watch-clock-plant-operations/entityId))
+
+  (relation :watch-clock-plant-operations/batchTriggersSafetyReview
+    (:from :watch-clock-plant-operations/ProductionBatch)
+    (:to :watch-clock-plant-operations/SafetyConcern)
+    (:foreign-key :watch-clock-plant-operations/entityId))
+
+  (relation :watch-clock-plant-operations/operationLoggedInLedger
+    (:from :watch-clock-plant-operations/ProductionBatch)
+    (:to :watch-clock-plant-operations/AuditLedgerEntry)
+    (:foreign-key :watch-clock-plant-operations/entityId))
+
+  (relation :watch-clock-plant-operations/maintenanceAffectsEquipment
+    (:from :watch-clock-plant-operations/MaintenanceSchedule)
+    (:to :watch-clock-plant-operations/PlantEquipment)
+    (:foreign-key :watch-clock-plant-operations/entityId))
+
+  (action :watch-clock-plant-operations/log-production-batch
+    (:target :watch-clock-plant-operations/ProductionBatch)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new production batch record with product type, quantity, accuracy test results, and defect rate."))
+
+  (action :watch-clock-plant-operations/schedule-maintenance
+    (:target :watch-clock-plant-operations/MaintenanceSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Schedule a maintenance event for plant equipment by specifying equipment category, date, and technician."))
+
+  (action :watch-clock-plant-operations/flag-safety-concern
+    (:target :watch-clock-plant-operations/SafetyConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Raise a safety concern flag for worker safety, materials safety, or precision-quality integrity issues."))
+
+  (action :watch-clock-plant-operations/coordinate-shipment
+    (:target :watch-clock-plant-operations/ShipmentRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Record an outbound shipment of finished watches or clocks with destination, carrier, and unit count."))
+
+  (action :watch-clock-plant-operations/resolve-safety-concern
+    (:target :watch-clock-plant-operations/SafetyConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Mark a previously flagged safety concern as resolved."))
+
+  (action :watch-clock-plant-operations/register-plant-equipment
+    (:target :watch-clock-plant-operations/PlantEquipment)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Register a new piece of plant equipment with its name, category, and operational status."))
+
+)
